@@ -1,0 +1,9 @@
+# Test overrides, layered on top of src/main/resources/application.yml.
+#
+# This file lives in config/ on purpose. A test file at classpath:/application.yml would
+# shadow the main one completely (Spring Boot loads only the first match), dropping every
+# default that is not repeated here. Under classpath:/config/ both files load and this one wins.
+app:
+  live-data: false
+  min-sample: 3
+  runtime-dir: ${java.io.tmpdir}/hdb-test-${random.uuid}

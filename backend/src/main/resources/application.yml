@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: analyse-sg-hdb
+  autoconfigure:
+    exclude:
+      # The data layer supplies its own DuckDB DataSource; Boot must not try to configure a pooled one.
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# The API docs and Swagger UI are public on purpose; stating it also silences springdoc's startup warnings.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+# Bound to AppProperties. Override any of these with APP_* environment variables.
+app:
+  live-data: true
+  runtime-dir: ./var
+  snapshot-location: "classpath:snapshots/hdb_resale_2017-onwards.csv.gz"
+  manifest-location: "classpath:snapshots/manifest.json"
+  snapshot-out-dir: src/main/resources/snapshots
+  cache-ttl: 24h
+  datagov-base-url: "https://api-open.data.gov.sg/v1/public/api"
+  dataset-id: d_8b84c4ee58e3cfc0ece0d773c8ca6abc
+  user-agent: analyse-sg-hdb/1.0
+  http-timeout: 20s
+  http-retries: 3
+  http-backoff: 1s
+  min-sample: 30
+  refresh-api-key: ""
+  cors-origins: "http://localhost:3000"
+  ask:
+    max-runs: 100
+    heartbeat: 15s
+    anthropic-api-key: "${ANTHROPIC_API_KEY:}"
+    anthropic-model: ""

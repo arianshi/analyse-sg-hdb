@@ -1,1 +1,31 @@
 .worktrees/
+
+# Secrets and local environment
+.env
+
+# Build output and runtime data
+target/
+var/
+node_modules/
+frontend/out/
+backend/src/main/resources/static/
+
+# Terraform state and plans
+.terraform/
+*.tfstate*
+*.tfplan
+
+# Editors and OS
+.DS_Store
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+.springBeans
+.sts4-cache
