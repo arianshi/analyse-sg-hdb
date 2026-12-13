@@ -1,6 +1,6 @@
 # Analyse SG HDB: design
 
-Status: **revision 2 (Spring Boot backend), approved by Arian** (2026-12-13). Revision 1 (FastAPI backend) was approved, then Arian asked for a **Spring Boot backend**. Nothing has been built. New project, derived from `Projects/policy-analytics-platform` (the "template").
+Status: **revision 3 (HTTPS via CloudFront)** (2026-12-13). Revision 1 (FastAPI backend) was approved; revision 2 (Spring Boot backend) was approved; during the build Arian asked for all HTTP request and response data to be encrypted and chose the CloudFront default URL (section 5.6). New project, derived from `Projects/policy-analytics-platform` (the "template").
 
 ## 1. Intent
 
@@ -26,10 +26,11 @@ Arian chose: the template's architecture and its verified-numbers approach; **SG
 - G4. **Runs locally with no keys and no Docker** (`./mvnw spring-boot:run` plus `npm run dev`), including when Data.gov.sg rate-limits (HTTP 429), using a real committed snapshot.
 - G5. **AWS EKS IaC** (Terraform) plus Kubernetes manifests, validated offline, then **actually applied once, verified, and destroyed** (section 5.5).
 - G6. Automated tests at every layer, and documentation a stranger can follow.
+- G7. **Encryption in transit**: on AWS, browsers reach the app only over HTTPS (CloudFront); the app's own outbound calls use HTTPS only; locally, HTTPS is available with a self-signed certificate (section 5.6).
 
 **Non-goals**
 - No other datasets (SingStat, income, rental, mock Excel). One dataset, done well.
-- No auth, user accounts, TLS/custom domain, autoscaling or multi-region. The data is public; the README lists these as next steps.
+- No auth, user accounts, custom domain, autoscaling or multi-region. The data is public; the README lists these as next steps.
 - No production-readiness claim. No persistent multi-user state beyond the single-pod Ask runs.
 - No price prediction or "is this flat a good buy" advice.
 - No generic agent framework: the template's ReAct loop is not ported (see section 4).
@@ -57,6 +58,8 @@ Arian chose: the template's architecture and its verified-numbers approach; **SG
 **AWS shape (picked by Arian: EKS).** Alternatives were ECS Fargate, serverless (Lambda + CloudFront) and a single EC2/App Runner.
 
 **Deployment depth (picked by Arian: option 2).** Real deploy on a fresh cluster from this repo's Terraform, verify, then destroy. Alternatives: IaC only; deploy onto the existing cluster.
+
+**HTTPS (picked by Arian: CloudFront default URL).** Alternatives were a domain Arian owns with an ACM certificate (end-to-end trusted TLS, but needs DNS records at his provider), a self-signed certificate (encrypted end to end, browser warnings) and encrypting payloads inside the app (rejected: the browser must hold the key, so it adds nothing over TLS). Accepted trade-off: the CloudFront-to-load-balancer leg is plain HTTP inside AWS.
 
 **Backend stack (picked by Arian: Spring Boot).** Consequence: none of the template's Python backend code carries over. What carries over is its design (layers, provenance, data-quality log, verified numbers), its frontend, its test cases as behaviour specs, and its documentation structure.
 
@@ -152,12 +155,21 @@ analyse-sg-hdb/
 - **Build flow**: `deploy/build-in-cloud.sh` zips `HEAD` → S3 → CodeBuild (`./mvnw verify` with the coverage gate, frontend lint/typecheck/test/build, image build, push) → digest printed → `kubectl set image` to that digest.
 - **Deploy-verify-destroy** (Arian's choice 2): validate and plan first (free); **ask Arian for the go-ahead with a fresh cost estimate**; apply; build the image; deploy; smoke-test through the load balancer (health, summary, one Ask run with its event stream); record outcomes in `docs/DEPLOYMENT.md` with the date; delete the Service first so the load balancer is released, then `terraform destroy`; check for leftovers (load balancers, ENIs, EBS volumes, ECR, log groups, S3) and confirm nothing named `analyse-sg-hdb` remains. Teardown is part of done.
 - **Quota check before apply** (VPC, Elastic IP and NAT limits), since two NAT gateways already exist in the region.
+- **CloudFront** in front of the load balancer (section 5.6). The load balancer is created by the Kubernetes Service, so its hostname exists only after the app is deployed: Terraform applies twice — first without the distribution (`origin_domain_name` empty), then with `origin_domain_name` set to the load balancer hostname. Teardown destroys the distribution with everything else.
+
+### 5.6 Encryption in transit
+
+- **Browser → CloudFront**: HTTPS with CloudFront's default `*.cloudfront.net` certificate; HTTP is redirected to HTTPS; the managed security-headers response policy adds HSTS. Caching is disabled (managed `CachingDisabled`), and the managed `AllViewerExceptHostHeader` origin request policy forwards query strings and headers, so filters, POSTs and the event stream behave as they do locally. All HTTP methods are allowed. The origin read timeout is 60 s; the Ask stream's 15 s heartbeat keeps it open.
+- **CloudFront → load balancer → pod**: plain HTTP inside AWS (accepted trade-off). To stop anyone using the load balancer directly, CloudFront adds a secret `X-Origin-Verify` header (a Terraform `random_password`, also stored in the Kubernetes Secret), and the app rejects every request without the matching header with 403, except `/actuator/health/**` (the kubelet's probes). The check is off when `app.security.origin-secret` is blank (local runs, tests).
+- **App → Data.gov.sg**: HTTPS only; a non-HTTPS base or download URL is refused (treated like any failed fetch, so the snapshot is used).
+- **Local**: `make run-https` serves the app on `https://localhost:8443` with a self-signed certificate generated on first use (browser warning expected); `make run` stays plain HTTP on 8080.
 
 ## 6. Testing and verification
 
 - **Backend** (`./mvnw verify`, offline, no Docker): JUnit 5 + AssertJ. Unit tests for cleaning and validation (injected defects), stats helpers, each analytics service against a small hand-computed fixture, the insight builder, the intent parser, the planner and the **verifier** (including direction words and unknown towns); `ResaleRepository` against real DuckDB; Data.gov.sg client with `MockRestServiceServer` (poll flow, 429 with `Retry-After`, bad bodies, fallback to snapshot); MockMvc tests for every endpoint, including errors, empty results and SSE; an end-to-end Ask run on the offline model; a real-snapshot test (load + headline numbers within expected ranges); a light performance check (filtered queries over the full snapshot within a time budget). JaCoCo gate: **≥ 85 % line coverage** (my call: Java records and configuration make 90 % cost time better spent on behaviour tests).
 - **Frontend** (Vitest + Testing Library): filter state and query building, chart data mapping, table paging/sort, the SSE stream hook, error and empty states.
 - **Infrastructure**: `terraform fmt -check` and `validate`, a `plan` against the real account (read-only), and manifest checks (kubeconform if installable, otherwise `kubectl apply --dry-run=client`).
+- **Encryption**: tests for the origin-header filter (403 without the header, 200 with it, health probes exempt, off when the secret is blank) and for the client refusing non-HTTPS URLs; on the deployed stack, the smoke test runs over `https://<id>.cloudfront.net`, `http://` is shown to redirect, and the load balancer's own hostname returns 403.
 - **Cloud**: the full build and tests inside CodeBuild before the image is pushed; failing tests block the push.
 - **Real-data checks**: spot-check headline analytics against an independent computation on the raw CSV (done once, recorded in `TESTING.md`).
 - **Honesty section** in the README and `TESTING.md`: what ran locally, what ran in CodeBuild, what was deployed and destroyed (with dates), and what never ran (GitHub Actions, the real Claude provider unless a key is used, anything else found).
