@@ -1,10 +1,6 @@
 spring:
   application:
     name: analyse-sg-hdb
-  autoconfigure:
-    exclude:
-      # The data layer supplies its own DuckDB DataSource; Boot must not try to configure a pooled one.
-      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 
 management:
   endpoints:

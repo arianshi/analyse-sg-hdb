@@ -195,6 +195,19 @@ class DatasetLoaderTest {
         assertThat(data.prov().notes()).containsExactly("live fetch failed: SCHEMA");
     }
 
+    @Test
+    void loadFreshBypassesAFreshCacheEntry() {
+        when(client.download(DATASET_ID)).thenReturn(LIVE);
+        DatasetLoader loader = loader(true);
+        loader.load();
+
+        LoadedDataset fresh = loader.loadFresh();
+
+        assertThat(fresh.prov().mode()).isEqualTo(Mode.LIVE);
+        assertThat(fresh.prov().retrievedAt()).isEqualTo(NOW);
+        verify(client, times(2)).download(DATASET_ID);
+    }
+
     @ParameterizedTest
     @CsvSource({"2025-01-31T17:00:00Z, 2", "2025-01-31T15:59:00Z, 1"})
     void cleansWithTheRetrievalMonthInSingapore(Instant now, int kept) {

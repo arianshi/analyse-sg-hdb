@@ -56,12 +56,27 @@ public class DatasetLoader {
      * @throws DataSourceException when the snapshot, being the last resort, is not usable data
      */
     public LoadedDataset load() {
+        return obtain(false);
+    }
+
+    /**
+     * Like {@link #load()}, but a fresh cache entry is not used: the data is downloaded again. A refresh asks for this,
+     * so it never returns data that was fetched up to a day earlier.
+     *
+     * @throws IllegalStateException when the snapshot itself cannot be read
+     * @throws DataSourceException when the snapshot, being the last resort, is not usable data
+     */
+    public LoadedDataset loadFresh() {
+        return obtain(true);
+    }
+
+    private LoadedDataset obtain(boolean bypassCache) {
         if (!props.liveData()) {
             return fromSnapshot(false, List.of());
         }
         String datasetId = props.datasetId();
         try {
-            Optional<DiskCache.Cached> cached = cache.get(datasetId);
+            Optional<DiskCache.Cached> cached = bypassCache ? Optional.empty() : cache.get(datasetId);
             if (cached.isPresent()) {
                 DiskCache.Cached hit = cached.get();
                 return fromPayload(Mode.CACHE, hit.bytes(), hit.url(), hit.retrievedAt());
