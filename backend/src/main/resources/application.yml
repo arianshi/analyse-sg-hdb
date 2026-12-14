@@ -42,5 +42,7 @@ app:
   ask:
     max-runs: 100
     heartbeat: 15s
+    # The same interval in milliseconds, for the scheduler that sends the keep-alive comments.
+    heartbeat-millis: 15000
     anthropic-api-key: "${ANTHROPIC_API_KEY:}"
     anthropic-model: ""

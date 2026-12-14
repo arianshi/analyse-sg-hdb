@@ -156,6 +156,41 @@ public class FactFactory {
         return Optional.of(fact(id, FactKind.RISERS, statement, values, scope(f), new Window(prev.from(), cur.to()), 0.6, state));
     }
 
+    /**
+     * How a monthly median moved across a window: the first year against the last year when the window is two years or
+     * more, otherwise the first month against the last. Used for the trend lines in an answer.
+     */
+    public Optional<Fact> trendChange(String id, Filters f, Metric metric, Window w) {
+        DatasetState state = data.current();
+        YearMonth to = endOf(state, f.withMonths(w.from(), w.to()));
+        YearMonth from = w.from();
+        if (to.isBefore(from)) {
+            return Optional.empty();
+        }
+        long months = java.time.temporal.ChronoUnit.MONTHS.between(from, to) + 1;
+        int span = months >= 24 ? 12 : 1;
+        Window start = new Window(from, from.plusMonths(span - 1L));
+        Window end = new Window(to.minusMonths(span - 1L), to);
+        GroupStat first = repository.overall(f.withMonths(start.from(), start.to()));
+        GroupStat last = repository.overall(f.withMonths(end.from(), end.to()));
+        Double sv = valueOf(first, metric);
+        Double ev = valueOf(last, metric);
+        if (!enough(first) || !enough(last) || sv == null || ev == null) {
+            return Optional.empty();
+        }
+        Double changePct = Stats.pctChange(sv, ev);
+        if (changePct == null) {
+            return Optional.empty();
+        }
+        Map<String, FactValue> values = new LinkedHashMap<>();
+        values.put("start", money(sv, metric));
+        values.put("end", money(ev, metric));
+        values.put("change", new FactValue(changePct, Unit.PCT, Format.pct(changePct, true)));
+        String statement = label(metric) + " " + change(changePct) + " from " + sgd(sv) + " in " + periodText(start)
+                + " to " + sgd(ev) + " in " + periodText(end) + ".";
+        return Optional.of(fact(id, FactKind.GROWTH, statement, values, scope(f), new Window(from, to), 0.6, state));
+    }
+
     /** Two named towns side by side over a window, with the difference between the first and the second. */
     public Optional<Fact> compare(String id, Filters f, Metric metric, Window w, List<String> towns) {
         DatasetState state = data.current();
@@ -306,6 +341,7 @@ public class FactFactory {
         SaleRow s = top.get();
         Map<String, FactValue> values = new LinkedHashMap<>();
         values.put("price", new FactValue(s.resalePrice(), Unit.SGD, sgd(s.resalePrice())));
+        values.put(Fact.TOWN_KEY + s.town(), new FactValue(s.resalePrice(), Unit.SGD, sgd(s.resalePrice())));
         String statement = "The highest sale in this selection was " + sgd(s.resalePrice()) + " for a "
                 + Format.town(s.flatType()) + " flat in " + town(s.town()) + " in " + month(s.month()) + ".";
         return Optional.of(fact(id, FactKind.RECORD, statement, values, scope(f), new Window(s.month(), s.month()), 0.3, state));
@@ -425,6 +461,9 @@ public class FactFactory {
 
     /** "2024" for a calendar year, otherwise "Dec 2023 to Nov 2024". */
     static String periodText(Window w) {
+        if (w.from().equals(w.to())) {
+            return month(w.from());
+        }
         if (w.from().getMonthValue() == 1 && w.to().getMonthValue() == 12 && w.from().getYear() == w.to().getYear()) {
             return Integer.toString(w.from().getYear());
         }

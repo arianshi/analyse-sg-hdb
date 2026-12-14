@@ -156,7 +156,7 @@ public final class Verifier {
         String sign = m.group(7);
         String number = m.group(8);
         double p = Double.parseDouble(number);
-        double tolerance = tolerance(number);
+        double tolerance = tolerance(number.contains(".") ? number.substring(number.indexOf('.') + 1) : "");
         List<Double> percents = new ArrayList<>();
         for (Fact f : cited) {
             for (FactValue v : f.values().values()) {
