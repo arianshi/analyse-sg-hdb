@@ -1,0 +1,19 @@
+# For reviewers who have Docker:   docker compose up --build   then open http://localhost:8080
+#
+# Stay offline (use the committed snapshot instead of downloading from Data.gov.sg):
+#   APP_LIVE_DATA=false docker compose up --build
+# Ask uses the offline model unless ANTHROPIC_API_KEY is set in the shell or in a .env file next to this one. The
+# key is read when the container starts and is never baked into the image.
+#
+# This file has never been run: the development Mac has no Docker daemon. The image itself is built on the EKS
+# cluster (Kaniko Job).
+services:
+  app:
+    build: .
+    image: analyse-sg-hdb:local
+    ports:
+      # Plain HTTP, so publish it on this machine only.
+      - "127.0.0.1:8080:8080"
+    environment:
+      APP_LIVE_DATA: ${APP_LIVE_DATA:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

@@ -1,0 +1,29 @@
+# The image only copies backend/ and frontend/. This list keeps everything else, local state, build output and
+# secrets out of the build context (a local `docker build .` would otherwise send infra/terraform/.terraform and
+# node_modules, and Next.js would read frontend/.env.local at build time).
+
+# Not part of the app
+.git
+.github
+.worktrees
+.superpowers
+docs
+infra
+deploy
+scripts
+var
+
+# Secrets and local settings, wherever they sit
+**/.env
+**/.env.*
+
+# Dependencies and build output: the image builds its own
+**/node_modules
+**/.next
+**/target
+frontend/out
+frontend/coverage
+backend/var
+backend/src/main/resources/static
+
+**/.DS_Store
