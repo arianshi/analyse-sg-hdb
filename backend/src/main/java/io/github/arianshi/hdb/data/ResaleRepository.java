@@ -3,6 +3,7 @@ package io.github.arianshi.hdb.data;
 import io.github.arianshi.hdb.ingest.Sale;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.YearMonth;
@@ -129,6 +130,67 @@ public class ResaleRepository {
                 jdbc.sql("SELECT min(resale_price) FROM resale").query(Long.class).single(),
                 jdbc.sql("SELECT max(resale_price) FROM resale").query(Long.class).single(),
                 jdbc.sql("SELECT count(*) FROM resale").query(Long.class).single());
+    }
+
+    /** The whole selection as one group. */
+    public GroupStat overall(Filters f) {
+        return groups(f, null).stream().findFirst().orElse(new GroupStat("ALL", 0, null, null));
+    }
+
+    /** The selection split by town, for the town ranking. */
+    public List<GroupStat> byTown(Filters f) {
+        return groups(f, "town");
+    }
+
+    /** The selection split by month, and by town or flat type when {@code groupBy} asks for it. */
+    public List<MonthlyStat> monthly(Filters f, GroupBy groupBy) {
+        String column = switch (groupBy) {
+            case NONE -> null;
+            case TOWN -> "town";
+            case FLAT_TYPE -> "flat_type";
+        };
+        String group = column == null ? "'ALL'" : column;
+        FilterSql.Clause where = FilterSql.where(f);
+        String sql = """
+                SELECT %s AS grp, sale_month, count(*) AS n,
+                       median(resale_price) AS med_price, median(price_per_sqm) AS med_psm
+                FROM resale WHERE %s
+                GROUP BY 1, 2 ORDER BY 2, 1
+                """.formatted(group, where.sql());
+        return bindAll(jdbc.sql(sql), where).query((rs, i) -> new MonthlyStat(
+                        rs.getString("grp"),
+                        YearMonth.parse(rs.getString("sale_month")),
+                        rs.getLong("n"),
+                        nullableDouble(rs, "med_price"),
+                        nullableDouble(rs, "med_psm")))
+                .list();
+    }
+
+    /** Groups by {@code column}, or one group ({@code ALL}) when it is null. */
+    private List<GroupStat> groups(Filters f, String column) {
+        FilterSql.Clause where = FilterSql.where(f);
+        String group = column == null ? "'ALL'" : column;
+        String sql = """
+                SELECT %s AS grp, count(*) AS n,
+                       median(resale_price) AS med_price, median(price_per_sqm) AS med_psm
+                FROM resale WHERE %s
+                GROUP BY 1 ORDER BY 1
+                """.formatted(group, where.sql());
+        List<GroupStat> out = bindAll(jdbc.sql(sql), where).query((rs, i) -> new GroupStat(
+                        rs.getString("grp"),
+                        rs.getLong("n"),
+                        nullableDouble(rs, "med_price"),
+                        nullableDouble(rs, "med_psm")))
+                .list();
+        if (column == null && out.isEmpty()) {
+            return List.of(new GroupStat("ALL", 0, null, null));
+        }
+        return out;
+    }
+
+    private static Double nullableDouble(ResultSet rs, String column) throws SQLException {
+        double v = rs.getDouble(column);
+        return rs.wasNull() ? null : v;
     }
 
     private static JdbcClient.StatementSpec bindAll(JdbcClient.StatementSpec spec, FilterSql.Clause where) {
