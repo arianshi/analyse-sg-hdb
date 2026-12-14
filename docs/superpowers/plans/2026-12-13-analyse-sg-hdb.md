@@ -26,7 +26,7 @@
 - JaCoCo gate: ≥ 85 % line coverage on `./mvnw verify` (from Task 13).
 - AWS: account `566817817397`, region `ap-southeast-1`, names prefixed `analyse-sg-hdb`, tag `project = analyse-sg-hdb`. Never touch the `workflow-tracker` cluster. Never run `terraform apply` without Arian's explicit go-ahead at that moment.
 - Never commit secrets, `.env`, Terraform state or plans, `node_modules`, `target/`, `var/`, `frontend/out/`, `backend/src/main/resources/static/`, or anything from `~/Downloads/test.pdf`.
-- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Every commit message from 2026-12-14 on ends with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (Arian switched the session to Sonnet 5.5; commits made earlier keep the Opus 5.5 trailer and are not rewritten).
 
 ## Review Focus
 
