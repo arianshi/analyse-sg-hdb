@@ -1,6 +1,6 @@
 # Analyse SG HDB: design
 
-Status: **revision 3 (HTTPS via CloudFront)** (2026-12-13). Revision 1 (FastAPI backend) was approved; revision 2 (Spring Boot backend) was approved; during the build Arian asked for all HTTP request and response data to be encrypted and chose the CloudFront default URL (section 5.6). New project, derived from `Projects/policy-analytics-platform` (the "template").
+Status: **revision 3a (HTTPS via CloudFront; in-cluster image builds because CodeBuild's quota is 0)** (2026-12-14). Revision 1 (FastAPI backend) was approved; revision 2 (Spring Boot backend) was approved; during the build Arian asked for all HTTP request and response data to be encrypted and chose the CloudFront default URL (section 5.6). New project, derived from `Projects/policy-analytics-platform` (the "template").
 
 ## 1. Intent
 
@@ -45,7 +45,7 @@ Arian chose: the template's architecture and its verified-numbers approach; **SG
 
 - **Dataset**: Data.gov.sg "Resale flat prices based on registration date from Jan-2017 onwards", id `d_8b84c4ee58e3cfc0ece0d773c8ca6abc`, managed by HDB, Singapore Open Data Licence (keep attribution in citations). Verified 2026-12-13: public, no key, 246,901 rows, coverage 2017-01 to 2026-12, last updated 2026-12-13, 11 columns (`month, town, flat_type, block, street_name, storey_range, floor_area_sqm, flat_model, lease_commence_date, remaining_lease, resale_price`), about 24 MB as CSV. Download flow (as in the template): `GET https://api-open.data.gov.sg/v1/public/api/datasets/{id}/poll-download` returns a short-lived URL to the CSV. The API returns HTTP 429 under load. The latest month (2026-12) is **partial** while the month is in progress.
 - **Java tooling on this Mac** (checked 2026-12-13): default `java` is JDK 17.0.1; Homebrew has OpenJDK 25.0.2 and OpenJDK 17.0.17; Maven 3.9.12; no Gradle. start.spring.io lists Spring Boot **4.2.0** as the current release, with Java 17, 21, 25 and 27.
-- **No Docker daemon on this Mac** (Arian's rule: builds and infra-dependent tests run in the cloud, see memory `build-in-cloud-not-local`). Image builds and the full test run happen in **AWS CodeBuild**. `./mvnw verify` and `npm test` run locally because nothing in them needs Docker.
+- **No Docker daemon on this Mac** (Arian's rule: builds and infra-dependent tests run in the cloud, see memory `build-in-cloud-not-local`). Image builds and the full test run happen **on the EKS cluster itself** (a test Job, then a Kaniko Job), because every AWS CodeBuild concurrency quota in this account is 0 (checked 2026-12-14; the 2026-10-29 increase request was closed without change), and the sibling project `workflow-tracker` hit the same wall and solved it the same way. `./mvnw verify` and `npm test` also run locally because nothing in them needs Docker.
 - **AWS**: account `566817817397`, region `ap-southeast-1`, credentials work. A cluster `workflow-tracker` (EKS, created 2026-10-29) already exists and bills; **this project must not modify or reuse it**, and all new resources are prefixed `analyse-sg-hdb` and tagged.
 - `terraform apply` costs money: **never run without Arian's explicit go-ahead at that moment**. Expect roughly US$0.25/hour while a cluster of this shape exists (figure from the `workflow-tracker` docs; re-estimate before applying).
 - GitHub Actions cannot run (account billing lock, 2026-11-06). A workflow file is still included, labelled unexecuted.
@@ -140,19 +140,19 @@ analyse-sg-hdb/
 ├─ backend/        Spring Boot (Maven): pom.xml, mvnw, src/main/java/io/github/arianshi/hdb/…, src/main/resources (application.yml, snapshot), src/test/…
 ├─ frontend/       Next.js 16 app, Vitest tests
 ├─ Dockerfile      multi-stage: Node (UI export) → JDK (./mvnw package) → JRE 21 runtime (glibc base, non-root)
-├─ docker-compose.yml   for reviewers who have Docker (written; image verified in CodeBuild)
-├─ infra/terraform/     AWS: VPC, EKS, ECR, CodeBuild, IAM, outputs
-├─ deploy/k8s/     namespace, config, Deployment, Service · build-in-cloud.sh · buildspec.yml
+├─ docker-compose.yml   for reviewers who have Docker (written; the image is built and verified on the cluster)
+├─ infra/terraform/     AWS: VPC, EKS, ECR, S3 source bucket, IAM (IRSA builder role), CloudFront, outputs
+├─ deploy/k8s/     namespace, config, Deployment, Service · build/ (in-cluster test and image Jobs) · build-in-cluster.sh
 ├─ docs/           DEPLOYMENT.md, API.md (if no Swagger UI), design spec, plan
 └─ .github/workflows/ci.yml   (written, never executed: billing lock)
 ```
 
 ### 5.5 AWS / EKS
 
-- **Terraform** (`infra/terraform`, local state, git-ignored; S3 backend noted as a next step): VPC with public and private subnets and **one** NAT gateway (cost), EKS cluster plus managed node group, ECR repository (force-delete so teardown works), CodeBuild project (tests, image build and push; source zipped from `HEAD` to an S3 bucket with force-destroy), IAM roles, CloudWatch logs. Community modules (`terraform-aws-modules`) for VPC and EKS unless raw resources prove clearer. Everything tagged `project=analyse-sg-hdb`.
+- **Terraform** (`infra/terraform`, local state, git-ignored; S3 backend noted as a next step): VPC with public and private subnets and **one** NAT gateway (cost), EKS cluster plus managed node group, ECR repository (force-delete so teardown works), an S3 source bucket (force-destroy) that receives the archived `HEAD`, an IRSA role for the in-cluster image builder (no CodeBuild: every CodeBuild concurrency quota in this account is 0), IAM roles, CloudWatch logs. Community modules (`terraform-aws-modules`) for VPC and EKS unless raw resources prove clearer. Everything tagged `project=analyse-sg-hdb`.
 - **Kubernetes** (`deploy/k8s`, applied with `kubectl`, so Terraform stays AWS-only): Namespace; ConfigMap (`APP_LIVE_DATA`, runtime dir, JVM options such as `-XX:MaxRAMPercentage=75`); Secret created out of band, never committed (refresh API key, optional `ANTHROPIC_API_KEY`); Deployment, 1 replica, Actuator liveness and readiness probes (`/actuator/health/liveness`, `/actuator/health/readiness`), resource requests and limits (start at 1 GiB, measured), non-root, read-only root filesystem with an `emptyDir` for the runtime dir; Service type LoadBalancer.
-- **Node sizing**: measure memory in CodeBuild or a local run, then choose (default t3.medium; variable). Cluster version: newest EKS-supported at apply time.
-- **Build flow**: `deploy/build-in-cloud.sh` zips `HEAD` → S3 → CodeBuild (`./mvnw verify` with the coverage gate, frontend lint/typecheck/test/build, image build, push) → digest printed → `kubectl set image` to that digest.
+- **Node sizing**: measure memory in the in-cluster test Job or a local run, then choose (default t3.medium; variable). Cluster version: newest EKS-supported at apply time.
+- **Build flow**: `deploy/build-in-cluster.sh` archives `HEAD` → S3 → a test Job on the cluster (`./mvnw verify` with the coverage gate; frontend lint, typecheck and tests) → a Kaniko Job (image build and push to ECR, with a unique tag per run because ECR tags are immutable) → digest printed → `kubectl set image` to that digest. A failing test stops the build before anything is pushed.
 - **Deploy-verify-destroy** (Arian's choice 2): validate and plan first (free); **ask Arian for the go-ahead with a fresh cost estimate**; apply; build the image; deploy; smoke-test through the load balancer (health, summary, one Ask run with its event stream); record outcomes in `docs/DEPLOYMENT.md` with the date; delete the Service first so the load balancer is released, then `terraform destroy`; check for leftovers (load balancers, ENIs, EBS volumes, ECR, log groups, S3) and confirm nothing named `analyse-sg-hdb` remains. Teardown is part of done.
 - **Quota check before apply** (VPC, Elastic IP and NAT limits), since two NAT gateways already exist in the region.
 - **CloudFront** in front of the load balancer (section 5.6). The load balancer is created by the Kubernetes Service, so its hostname exists only after the app is deployed: Terraform applies twice — first without the distribution (`origin_domain_name` empty), then with `origin_domain_name` set to the load balancer hostname. Teardown destroys the distribution with everything else.
@@ -170,19 +170,19 @@ analyse-sg-hdb/
 - **Frontend** (Vitest + Testing Library): filter state and query building, chart data mapping, table paging/sort, the SSE stream hook, error and empty states.
 - **Infrastructure**: `terraform fmt -check` and `validate`, a `plan` against the real account (read-only), and manifest checks (kubeconform if installable, otherwise `kubectl apply --dry-run=client`).
 - **Encryption**: tests for the origin-header filter (403 without the header, 200 with it, health probes exempt, off when the secret is blank) and for the client refusing non-HTTPS URLs; on the deployed stack, the smoke test runs over `https://<id>.cloudfront.net`, `http://` is shown to redirect, and the load balancer's own hostname returns 403.
-- **Cloud**: the full build and tests inside CodeBuild before the image is pushed; failing tests block the push.
+- **Cloud**: the full backend and frontend tests run in an in-cluster Job before the image is built; failing tests block the push.
 - **Real-data checks**: spot-check headline analytics against an independent computation on the raw CSV (done once, recorded in `TESTING.md`).
-- **Honesty section** in the README and `TESTING.md`: what ran locally, what ran in CodeBuild, what was deployed and destroyed (with dates), and what never ran (GitHub Actions, the real Claude provider unless a key is used, anything else found).
+- **Honesty section** in the README and `TESTING.md`: what ran locally, what ran in the cluster's test Job, what was deployed and destroyed (with dates), and what never ran (GitHub Actions, the real Claude provider unless a key is used, anything else found).
 
 ## 7. Documentation
 
-`README.md` (what it is, quick start local, run tests, AWS deploy summary, verification status, limits), `ARCHITECTURE.md` (packages, data flow, Ask pipeline, verifier, why DuckDB and why one image), `DATA_SOURCES.md` (dataset, API flow, licence, quirks found, snapshot provenance), `TESTING.md`, `docs/DEPLOYMENT.md` (Terraform + k8s + CodeBuild steps, cost, teardown). Written for a reviewer who has never seen the template; the template is credited as the origin of the design, not required reading.
+`README.md` (what it is, quick start local, run tests, AWS deploy summary, verification status, limits), `ARCHITECTURE.md` (packages, data flow, Ask pipeline, verifier, why DuckDB and why one image), `DATA_SOURCES.md` (dataset, API flow, licence, quirks found, snapshot provenance), `TESTING.md`, `docs/DEPLOYMENT.md` (Terraform + k8s + in-cluster build steps, cost, teardown). Written for a reviewer who has never seen the template; the template is credited as the origin of the design, not required reading.
 
 ## 8. Work plan (about 3 days, order of work)
 
 1. Day 1: Spring Boot skeleton; ingestion, cleaning, snapshot; DuckDB repository; analytics services; explorer REST API; backend tests green.
 2. Day 2: insights; Ask pipeline with the verifier on the offline model; explorer and insights UI; frontend tests.
-3. Day 3: Ask UI; single image; Terraform and k8s; CodeBuild run; (with go-ahead) apply, deploy, smoke test, destroy; docs; final self-review; hand over the repo link.
+3. Day 3: Ask UI; single image; Terraform and k8s; in-cluster build; (with go-ahead) apply, deploy, smoke test, destroy; docs; final self-review; hand over the repo link.
 
 If time runs short, cut in this order: Swagger UI, the Anthropic provider (offline only), storey premium, the revise-once step, performance test, insights polish. Do not cut: IaC, tests, README, teardown, the verifier.
 
