@@ -1,0 +1,10 @@
+{
+  "datasetId" : "d_8b84c4ee58e3cfc0ece0d773c8ca6abc",
+  "title" : "Resale flat prices based on registration date from Jan-2017 onwards",
+  "url" : "https://api-open.data.gov.sg/v1/public/api/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/poll-download",
+  "retrievedAt" : "2026-12-13T16:03:37Z",
+  "sha256" : "c65c34f0d33677023550df0bfd41255b77fc931e1c004607d073a572b9156028",
+  "bytes" : 3093928,
+  "rows" : 246901,
+  "licence" : "Singapore Open Data Licence v1.0"
+}

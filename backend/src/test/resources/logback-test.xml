@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Test logging: Spring Boot's usual console setup, so Spring tests look as before, and also for tests that run
+  without Spring (without this file logback would print everything from DEBUG up for those).
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+
+    <!--
+      The ingest tests trigger every failure path on purpose (429s, unreachable hosts, damaged cache entries, bad
+      payloads), and each one logs its WARN or retry line. Their results are asserted, so only errors are shown.
+    -->
+    <logger name="io.github.arianshi.hdb.ingest" level="ERROR"/>
+</configuration>
