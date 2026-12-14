@@ -14,18 +14,18 @@ output "kubeconfig_command" {
 }
 
 output "ecr_repository_url" {
-  description = "ECR repository the cloud build pushes the image to."
+  description = "ECR repository the in-cluster build pushes the image to."
   value       = aws_ecr_repository.app.repository_url
 }
 
 output "source_bucket" {
-  description = "S3 bucket that receives the zipped source for the cloud build."
+  description = "S3 bucket that receives the source tarball for the in-cluster build."
   value       = aws_s3_bucket.source.bucket
 }
 
-output "codebuild_project" {
-  description = "CodeBuild project that tests the source and builds the image."
-  value       = aws_codebuild_project.app.name
+output "builder_role_arn" {
+  description = "IAM role (IRSA) that the in-cluster builder's service account assumes to read the source and push to ECR."
+  value       = aws_iam_role.builder.arn
 }
 
 output "cloudfront_domain" {
