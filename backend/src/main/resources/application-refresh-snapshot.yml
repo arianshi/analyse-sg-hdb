@@ -1,0 +1,4 @@
+# The snapshot refresh runs as a command, not as a server: no web layer is started.
+spring:
+  main:
+    web-application-type: none
