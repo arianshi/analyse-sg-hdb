@@ -2,6 +2,8 @@
 
 # Secrets and local environment
 .env
+.env.*
+!.env.example
 
 # Build output and runtime data
 target/
