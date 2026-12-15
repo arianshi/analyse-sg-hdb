@@ -38,6 +38,7 @@
 
 - Backend: 288 tests, 0 failures, coverage gate met (`./mvnw verify`, JDK 25).
 - Frontend: 99 tests, 0 failures; lint, typecheck, Prettier and the static build pass.
+- `make test` (both suites, end to end): passes.
 
 ## Local run (Task 16)
 
