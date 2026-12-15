@@ -76,5 +76,5 @@ the twelve complete months 2025-12 to 2026-11, after removing exact duplicates:
 
 | Measure | Independent script | Application (`/api/summary`) |
 |---|---|---|
-| Median resale price, all towns | S$635,000 (25,913 sales) | see TESTING.md |
-| Median resale price, ANG MO KIO 4 ROOM | S$615,000 (300 sales) | see TESTING.md |
+| Median resale price, all towns | S$635,000 (25,913 sales) | S$635,000 (25,913 sales), matches |
+| Median resale price, ANG MO KIO 4 ROOM | S$615,000 (300 sales) | S$615,000 (300 sales), matches |

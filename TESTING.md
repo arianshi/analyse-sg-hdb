@@ -39,6 +39,13 @@
 - Backend: 288 tests, 0 failures, coverage gate met (`./mvnw verify`, JDK 25).
 - Frontend: 99 tests, 0 failures; lint, typecheck, Prettier and the static build pass.
 
+## Local run (Task 16)
+
+- `make run` (production jar with the UI inside) on http://localhost:8080: `scripts/smoke.sh` passed all 8 checks: the
+  readiness probe, the meta and summary endpoints, the insights list, the three pages, and an Ask run that completed
+  within 30 seconds.
+- `make run-https` on https://localhost:8443 with a self-signed certificate: `scripts/smoke.sh --insecure` passed all 8 checks.
+
 ## Independent checks
 
 - `scripts/spotcheck.py` recomputes the headline medians with the standard library. Its results are in DATA_SOURCES.md.
