@@ -1,0 +1,78 @@
+/* ---- Insights and Ask ---------------------------------------------------------------------------------------- */
+.timeline {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.stage-name {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.badge {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+.badge-ok {
+  background: var(--good);
+  color: var(--accent-ink);
+}
+.badge-bad {
+  background: var(--bad);
+  color: var(--accent-ink);
+}
+.chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  margin: 0 0.1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  text-decoration: none;
+  color: var(--accent);
+}
+.claim {
+  margin: 0.5rem 0;
+}
+.facts {
+  padding-left: 1.2rem;
+}
+.caveat {
+  color: var(--warn);
+  margin: 0.25rem 0;
+}
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.ask-form label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+.ask-form input {
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+}
+.insight h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+.report,
+.insight {
+  padding: 1rem;
+}
+.provider {
+  margin-top: 0.75rem;
+}
