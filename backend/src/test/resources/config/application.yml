@@ -5,5 +5,7 @@
 # default that is not repeated here. Under classpath:/config/ both files load and this one wins.
 app:
   live-data: false
+  rate-limit:
+    enabled: false
   min-sample: 3
   runtime-dir: ${java.io.tmpdir}/hdb-test-${random.uuid}

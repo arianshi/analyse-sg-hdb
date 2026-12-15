@@ -2,9 +2,15 @@
 
 Base URL: `https://hdb.sgpolicyanalytics.com` (production) or `http://localhost:8080` (local `make run`). Every response is
 JSON, except the CSV download and the Ask event stream. Errors are RFC 9457 problems (`application/problem+json`): invalid
-input is `400`, an unknown Ask run is `404`, a refused refresh is `403`.
+input is `400`, an unknown Ask run is `404`, a refused refresh is `403`, and a client over its rate limit gets `429` with a
+`Retry-After` header.
 
 The live, machine-readable description is at `/v3/api-docs` (OpenAPI) and `/swagger-ui.html` (Swagger UI).
+
+## Rate limits
+
+Each client address gets a token bucket: 60 requests a minute for the API, and 5 a minute for `POST /api/ask`. The
+client address is the last `X-Forwarded-For` entry that the load balancer adds. Health probes are not limited.
 
 ## Filters
 

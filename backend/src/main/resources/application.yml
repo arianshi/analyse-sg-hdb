@@ -35,6 +35,11 @@ app:
   http-backoff: 1s
   min-sample: 30
   refresh-api-key: ""
+  rate-limit:
+    # Token buckets per client address: requests per minute for the data endpoints, and for POST /api/ask.
+    enabled: true
+    requests-per-minute: 60
+    ask-per-minute: 5
   security:
     # Set by the deployment (APP_SECURITY_ORIGIN_SECRET); empty turns the CloudFront check off.
     origin-secret: "${APP_SECURITY_ORIGIN_SECRET:}"
