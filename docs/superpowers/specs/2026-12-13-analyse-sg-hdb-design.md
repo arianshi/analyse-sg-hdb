@@ -1,6 +1,6 @@
 # Analyse SG HDB: design
 
-Status: **revision 3a (HTTPS via CloudFront; in-cluster image builds because CodeBuild's quota is 0)** (2026-12-14). Revision 1 (FastAPI backend) was approved; revision 2 (Spring Boot backend) was approved; during the build Arian asked for all HTTP request and response data to be encrypted and chose the CloudFront default URL (section 5.6). New project, derived from `Projects/policy-analytics-platform` (the "template").
+Status: **revision 4 (as built: HTTPS on `hdb.sgpolicyanalytics.com` through a classic load balancer; CloudFront blocked by the account)** (2026-12-15). Revision 3a is kept below for history. Changes from here on follow the spec-driven steps in section 10. Revision 1 (FastAPI backend) was approved; revision 2 (Spring Boot backend) was approved; during the build Arian asked for all HTTP request and response data to be encrypted and chose the CloudFront default URL (section 5.6). New project, derived from `Projects/policy-analytics-platform` (the "template").
 
 ## 1. Intent
 
@@ -192,3 +192,31 @@ If time runs short, cut in this order: Swagger UI, the Anthropic provider (offli
 - **Arian decides at submission time** (default in brackets): (a) repo visibility and name: it must be a Git repo the reviewers can access [private repo under `arianshi`, invite reviewers when their handles are known; public is the alternative, as with the template]. (b) Whether the deployed demo uses a real Claude key [no, offline model only; the README shows how to add one].
 - **Arian decides at apply time**: the explicit go-ahead for `terraform apply`, after seeing the plan and a cost estimate.
 - Date assumption: deadline about 2026-12-16; correct me if the brief says otherwise.
+
+## 10. Revision 4: as built, and the rule for changes
+
+Revision 4 records what is running on 2026-12-15, the decisions made since revision 3a, and the process for every later change.
+
+### 10.1 Decisions since revision 3a
+
+| # | Decision | Why | Where it lives now |
+|---|---|---|---|
+| D1 | CloudFront is not used. The account is not verified for CloudFront (`AccessDenied`). | AWS account block; only AWS Support can lift it | DEPLOYMENT.md, Terraform `cdn.tf` (second stage, not applied) |
+| D2 | The app is public through a classic load balancer on port 443 only. TLS uses an ACM certificate for `hdb.sgpolicyanalytics.com`. There is no port 80 listener. | The user asked for a public HTTPS URL on their own domain | `deploy/k8s/service.yaml` |
+| D3 | The origin check (`X-Origin-Verify`) is off in production (`APP_SECURITY_ORIGIN_SECRET` empty). The code path stays, and is covered by tests. | Without CloudFront nothing can send the header; the user approved turning it off | DEPLOYMENT.md, SYSTEM_DESIGN.md security section |
+| D4 | DNS stays on Vercel. The domain's zone was emptied and restored on 2026-12-15; the cause is unknown. | The domain is hosted by Vercel | DEPLOYMENT.md "DNS" and "Earlier issue" |
+| D5 | The `hdb` subdomain has no CAA record. Certificate renewal will need `amazon.com` in the root CAA records. | A CNAME cannot share a name with a CAA record; the user chose to delete them | DEPLOYMENT.md "Certificate renewal" (open: decision needed) |
+| D6 | The Ask panel is one centred column. The Explorer and Insights columns size to their content, not to the widest child, so the page has no sideways scroll. | Layout bugs reported by the user on a phone and on desktop | `frontend/src/app/globals.css` |
+| D7 | Architecture diagrams (context, components, startup, Ask run, deployment, request path) are in SYSTEM_DESIGN.md. | Requested | `docs/SYSTEM_DESIGN.md` |
+
+Open items from these decisions: renewal CAA (D5) and duplicate root DNS rows on Vercel (D4). Both need the user's decision.
+
+### 10.2 The rule for every later change
+
+1. **Spec first.** Add the change to this document as a numbered decision (section 10.1 for now, or a new revision), with the reason and what it replaces. Nothing is built before the spec says what is wanted.
+2. **Plan.** Write the tasks that deliver the spec change, each with the tests to write first, in `docs/superpowers/plans/`.
+3. **Build and check.** Test first; then `make test`; then the cluster build; then the live check.
+4. **Record.** Mark the decision as built in this section with the commit, and update DEPLOYMENT.md, TESTING.md and the README where the change affects them.
+
+Exceptions need the user's go-ahead first: anything that changes security controls, DNS, AWS account settings, or costs money.
+
