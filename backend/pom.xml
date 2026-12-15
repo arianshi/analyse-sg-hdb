@@ -88,6 +88,11 @@
 			<version>1.4.1</version>
 			<scope>test</scope>
 		</dependency>
+			<dependency>
+			<groupId>com.anthropic</groupId>
+			<artifactId>anthropic-java</artifactId>
+			<version>3.21.0</version>
+		</dependency>
 	</dependencies>
 
 	<build>

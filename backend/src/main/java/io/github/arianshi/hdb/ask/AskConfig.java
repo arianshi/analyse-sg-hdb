@@ -5,6 +5,9 @@ import io.github.arianshi.hdb.data.DataService;
 import io.github.arianshi.hdb.data.DatasetState;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -29,10 +32,27 @@ class AskConfig {
 
     /** The vocabulary is read at each question, so a refresh of the data is picked up without a restart. */
     @Bean
-    IntentParser intentParser(DataService data) {
-        return new RuleBasedIntentParser(() -> {
-            DatasetState state = data.current();
-            return Vocabulary.from(state.meta(), state.lastCompleteMonth());
-        });
+    IntentParser intentParser(DataService data, ObjectProvider<LlmClient> llm) {
+        IntentParser rules = new RuleBasedIntentParser(() -> vocabulary(data));
+        LlmClient client = llm.getIfAvailable();
+        return client == null ? rules : new LlmIntentParser(client, rules, () -> vocabulary(data));
+    }
+
+    /** Claude writes drafts only when an API key is configured; otherwise there is no writer and the template answers. */
+    @Bean
+    @ConditionalOnExpression("'${app.ask.anthropic-api-key:}' != ''")
+    LlmClient anthropicLlmClient(AppProperties props) {
+        return new AnthropicLlmClient(props);
+    }
+
+    @Bean
+    @ConditionalOnBean(LlmClient.class)
+    LlmDraftWriter llmDraftWriter(LlmClient client) {
+        return new LlmDraftWriter(client);
+    }
+
+    private static Vocabulary vocabulary(DataService data) {
+        DatasetState state = data.current();
+        return Vocabulary.from(state.meta(), state.lastCompleteMonth());
     }
 }
