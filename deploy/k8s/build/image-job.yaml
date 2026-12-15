@@ -1,0 +1,38 @@
+# Builds the container image with Kaniko, on the cluster, and pushes it to ECR. No Docker daemon is needed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: image-__TAG__
+  namespace: analyse-sg-hdb-build
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: builder
+      restartPolicy: Never
+      initContainers:
+        - name: fetch
+          image: amazon/aws-cli:2.22.0
+          command: ["sh", "-c", "aws s3 cp s3://__BUCKET__/source/__TAG__.tar.gz /work/source.tar.gz && tar -xzf /work/source.tar.gz -C /workspace"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: kaniko
+          image: gcr.io/kaniko-project/executor:v1.23.2-debug
+          args:
+            - --context=dir:///workspace
+            - --dockerfile=/workspace/Dockerfile
+            - --destination=__ECR__:__TAG__
+            - --cache=false
+          resources:
+            requests:
+              memory: 2Gi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      volumes:
+        - name: workspace
+          emptyDir: {}

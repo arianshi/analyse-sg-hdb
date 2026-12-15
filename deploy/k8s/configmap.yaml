@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: analyse-sg-hdb-config
+  namespace: analyse-sg-hdb
+data:
+  APP_LIVE_DATA: "true"
+  APP_RUNTIME_DIR: /var/app
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"

@@ -1,0 +1,12 @@
+# The namespace and service account the in-cluster build jobs run as. The build script annotates the service account with
+# the IRSA role ARN (terraform output builder_role_arn); the trust policy in infra/terraform matches these two names.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: analyse-sg-hdb-build
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: builder
+  namespace: analyse-sg-hdb-build

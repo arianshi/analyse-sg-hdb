@@ -1,0 +1,46 @@
+# Runs every backend and frontend test on the cluster, from the exact commit being built. A failure stops the image job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: test-__TAG__
+  namespace: analyse-sg-hdb-build
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: builder
+      restartPolicy: Never
+      initContainers:
+        - name: fetch
+          image: amazon/aws-cli:2.22.0
+          command: ["sh", "-c", "aws s3 cp s3://__BUCKET__/source/__TAG__.tar.gz /work/source.tar.gz && tar -xzf /work/source.tar.gz -C /workspace"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+        - name: backend-test
+          image: eclipse-temurin:21-jdk
+          workingDir: /workspace/backend
+          command: ["sh", "-c", "./mvnw -B -ntp verify"]
+          resources:
+            requests:
+              memory: 2Gi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+        - name: frontend-test
+          image: node:22-bookworm-slim
+          workingDir: /workspace/frontend
+          command: ["sh", "-c", "npm ci && npm run lint && npm run typecheck && npm test"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: done
+          image: busybox:1.36
+          command: ["sh", "-c", "echo all tests passed"]
+      volumes:
+        - name: workspace
+          emptyDir: {}
+
