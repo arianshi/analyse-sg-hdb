@@ -55,9 +55,9 @@ serving the REST API, the Ask event stream and the exported Next.js pages from o
 
 ## Deployment
 
-**Not deployed yet.** The AWS design (EKS, ECR, CloudFront, Terraform) is in `infra/` and `deploy/`, and is validated
-offline. It has not been applied; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the steps, the cost estimate and the
-teardown.
+**Partly deployed.** The EKS cluster is running and serves the app (verified through its load balancer). It is not
+public: the CloudFront distribution is blocked until AWS verifies the account. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the status, the next step and the teardown.
 
 ## Verification status
 
@@ -65,8 +65,8 @@ teardown.
 |---|---|
 | Backend and frontend tests, lint, typecheck, build, locally | passing |
 | Production jar run locally, smoke test | see TESTING.md |
-| Tests and image build on the cluster | not run (needs deployment) |
-| EKS deployment | not deployed |
+| Tests and image build on the cluster | passed (test Job 4 min 29 s; image pushed to ECR) |
+| EKS deployment | running; not public until CloudFront is available |
 | GitHub Actions CI | never executed (the account is billing-locked) |
 | Docker Compose | never executed (no Docker on the development machine) |
 | Real Claude provider | never executed (tests use a scripted model) |

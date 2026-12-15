@@ -8,12 +8,12 @@
 | Coverage gate: at least 85 % line coverage, JaCoCo | locally, as part of `verify` | passes |
 | Frontend tests (99), lint, typecheck, Prettier, production build | locally, `cd frontend && npm test` etc. | pass |
 | Frontend security audit | `npm audit --omit=dev` | 0 vulnerabilities (Next.js pinned to 16.4.6) |
-| Backend and frontend tests, on the cluster | the test Job in `deploy/k8s/build/test-job.yaml` | **not run yet** (needs Task 19) |
-| Container image build | the Kaniko Job | **not run yet** (needs Task 19) |
+| Backend and frontend tests, on the cluster | the test Job in `deploy/k8s/build/test-job.yaml` | passed (2026-12-15) |
+| Container image build | the Kaniko Job | built and pushed to ECR (2026-12-15) |
 | GitHub Actions workflow | `.github/workflows/ci.yml` | **never executed**: the account is billing-locked |
 | Docker Compose | `docker-compose.yml` | **never executed**: no Docker on the development Mac |
 | Real Claude provider | `ANTHROPIC_API_KEY` | **never executed**: tests use a scripted model |
-| AWS deployment | Terraform and manifests | **not applied** (waiting for explicit approval) |
+| AWS deployment | Terraform and manifests | EKS running; CloudFront blocked by account verification |
 
 ## The test layers
 

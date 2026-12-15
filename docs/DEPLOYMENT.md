@@ -1,11 +1,17 @@
 # Deployment
 
-## Status
+## Status (2026-12-15)
 
-**Not deployed.** The application runs locally from the same jar that the image contains. The AWS infrastructure
-(Terraform in `infra/terraform`) has been validated and planned against the account, and the deploy job is written, but
-nothing has been applied. The plan is to deploy, verify and destroy, and to record the results here with the date. That
-step needs an explicit go-ahead because it costs money.
+- **Applied:** the EKS cluster `analyse-sg-hdb` (two t3.medium nodes), ECR, the source bucket and the builder role.
+- **Built on the cluster:** the test Job passed (every backend and frontend test, 4 min 29 s); the Kaniko Job pushed the
+  image to ECR as `sha256:88ef982b6bf815814096ef523893fbc98e2624459929ee52a11ca029f406dd5b`.
+- **Deployed:** the app runs on the cluster from that digest. Checked through the load balancer with the origin header:
+  246,582 rows, latest month flagged, the summary matches the spot-check.
+- **Not public yet:** the CloudFront distribution could not be created. AWS returned `AccessDenied: Your account must be
+  verified before you can add new CloudFront resources`. Until CloudFront exists, the load balancer refuses every request
+  without the origin header, so browsers cannot reach the app. Fix: AWS Support account verification, then re-plan and
+  apply the second stage (`terraform apply -var origin_domain_name=<load balancer hostname>`).
+- **Not yet done:** the smoke test over CloudFront, and teardown. The cluster is running and costs money until destroyed.
 
 ## What gets built
 
@@ -14,7 +20,9 @@ step needs an explicit go-ahead because it costs money.
 - The image contains the Spring Boot jar, with the Next.js explorer, insights and Ask pages inside it (the static export
   is served by the same process as the API).
 
-## Steps (when approved)
+## Steps
+
+The steps as run:
 
 1. `terraform -chdir=infra/terraform apply` with the plan reviewed. Creates a VPC with one NAT gateway, an EKS cluster,
    an ECR repository, the source bucket for the build, the builder IAM role, and the CloudFront distribution.
