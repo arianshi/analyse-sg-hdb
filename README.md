@@ -1,38 +1,40 @@
 # Analyse SG HDB
 
-An explorer and question-answering app for HDB resale flat prices in Singapore, built on the data.gov.sg dataset.
+Explore HDB resale flat prices in Singapore, read cited insights about them, and ask questions in plain English.
+
+**Live:** https://hdb.sgpolicyanalytics.com
 
 - **Explorer:** filter the sales by town, flat type, model, storey, period and price. Headline numbers, five charts (each
   with a text summary and a table), and a sorted, paged transactions table with CSV export.
-- **Insights:** computed, cited statements about the selection (growth, top and cheapest towns, biggest risers, lease and
-  storey effects, unusual months, the record sale). Every number is worked out by the server and carries its period.
-- **Ask:** a question in plain English, answered by a staged pipeline (understand, plan, compute, draft, verify,
-  publish). The stages stream to the page. Every number in an answer is checked against the facts it cites before it is
-  shown. It works with no API key; Claude can be enabled with one.
+- **Insights:** computed, cited statements about the selection: growth, top and cheapest towns, biggest risers, lease and
+  storey effects, unusual months, and the record sale.
+- **Ask:** a question in plain English, answered in stages that you can watch. Every number in an answer is checked
+  against the facts it cites before it is shown. It works with no API key.
+
+The data is the HDB resale dataset on data.gov.sg (Singapore Open Data Licence v1.0). The page shows where the data came
+from and when it was retrieved.
 
 ## Quick start
 
-Needs JDK 21 or later, Node 20 or later, and curl.
+Needs JDK 21 or later (set `JAVA_HOME` if your default `java` is older), Node 20 or later, and curl.
 
 ```bash
-make run            # builds the frontend and the jar, serves UI and API on http://localhost:8080
-make run-https      # the same on https://localhost:8443 (self-signed certificate; the browser will warn)
-make smoke          # checks a running server
+make run            # builds the UI and the jar; serves the app on http://localhost:8080
+make run-https      # the same on https://localhost:8443 with a self-signed certificate
+make smoke          # checks a running server (BASE_URL=... to check another)
 ```
 
-If the default `java` on your PATH is older than 21, set `JAVA_HOME` to a newer JDK first.
+For development: `make backend` (API on :8080) and `make frontend` (UI on :3000) in two terminals.
 
-For development, run `make backend` (API on :8080) and `make frontend` (UI on :3000) in two terminals.
-
-The app runs with no network access: it loads the committed snapshot of the dataset. With `APP_LIVE_DATA=true` (the
-default in the container) it downloads the latest data from data.gov.sg and caches it for a day, falling back to the
-snapshot if the download fails. The fallback is always labelled on the page.
+The app starts from a committed snapshot of the data, so it runs with no network. With `APP_LIVE_DATA=true` (the default
+in the cluster) it downloads the latest data from data.gov.sg and caches it for a day. If the download fails, the snapshot
+is used and the page says so.
 
 ## Ask with Claude (optional)
 
-Set `ANTHROPIC_API_KEY` in the environment. Claude then reads questions and drafts answers; each draft is verified, and
-one failed draft is rewritten once before the rule-based answer is shown instead, marked as such. Without a key the
-rule-based pipeline answers, and nothing is sent to any external service.
+Set `ANTHROPIC_API_KEY` to let Claude read questions and draft answers. Each draft is verified. A draft that fails is
+rewritten once; if it still fails, the rule-based answer is shown instead, and the page says which was used. Without a key,
+the rule-based pipeline answers and nothing leaves the app.
 
 ## Tests
 
@@ -40,49 +42,48 @@ rule-based pipeline answers, and nothing is sent to any external service.
 make test           # backend: ./mvnw verify (288 tests, coverage gate 85 % line); frontend: npm test (99 tests)
 ```
 
-See [TESTING.md](TESTING.md) for what is run where, including what has not run.
+[TESTING.md](TESTING.md) says what has been run, where, and what has not.
 
-## Data
+## Documentation
 
-The dataset is "Resale flat prices based on registration date from Jan-2017 onwards" (HDB, data.gov.sg), licensed under
-the Singapore Open Data Licence v1.0. See [DATA_SOURCES.md](DATA_SOURCES.md) for the download flow, the cleaning rules
-and the definitions.
-
-## Architecture
-
-See [ARCHITECTURE.md](ARCHITECTURE.md). In short: one Spring Boot service (Java 21) with an embedded DuckDB database,
-serving the REST API, the Ask event stream and the exported Next.js pages from one origin.
+| Document | For |
+|---|---|
+| [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | requirements, design decisions, failure modes |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | packages, data flow, the Ask pipeline |
+| [docs/API.md](docs/API.md) | every endpoint and its parameters |
+| [DATA_SOURCES.md](DATA_SOURCES.md) | the dataset, the download flow, cleaning and definitions |
+| [TESTING.md](TESTING.md) | the test layers and what ran where |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | the AWS deployment, DNS, certificates, cost, teardown |
 
 ## Deployment
 
-**Partly deployed.** The EKS cluster is running and serves the app (verified through its load balancer). It is not
-public: the CloudFront distribution is blocked until AWS verifies the account. See
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the status, the next step and the teardown.
+The app runs on AWS EKS and is served over HTTPS through a load balancer with a certificate for
+`hdb.sgpolicyanalytics.com`. The image is built and tested on the cluster from the committed source.
+
+The CloudFront front end is not in use yet: AWS has not verified the account for CloudFront. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Verification status
 
 | Item | Status |
 |---|---|
-| Backend and frontend tests, lint, typecheck, build, locally | passing |
-| Production jar run locally, smoke test | see TESTING.md |
-| Tests and image build on the cluster | passed (test Job 4 min 29 s; image pushed to ECR) |
-| EKS deployment | running; not public until CloudFront is available |
+| Backend and frontend tests, lint, typecheck, build | passing locally and on the cluster |
+| Local production jar and smoke test (HTTP and HTTPS) | passing |
+| EKS deployment, public HTTPS address | live |
 | GitHub Actions CI | never executed (the account is billing-locked) |
 | Docker Compose | never executed (no Docker on the development machine) |
-| Real Claude provider | never executed (tests use a scripted model) |
+| Real Claude provider | not exercised with a live key; tests use a scripted model |
 
-## Limits and next steps
+## Limits
 
-- **One replica.** Ask runs are held in the pod's memory, so a second replica would not see another pod's runs. The fix
-  is a shared store.
-- **No authentication or custom domain.** Anyone who can reach the site can use it. The data is public, so this is a
-  choice for a demo, not a production design.
-- **TLS.** Browsers connect over HTTPS through CloudFront's default certificate, which allows TLS 1.0 and cannot be
-  raised without a custom domain. The hop from CloudFront to the load balancer is plain HTTP inside AWS.
-- **Terraform state** is local. An S3 backend with locking is the next step.
-- **The data** includes exact duplicate rows (319 of 246,901), which are dropped. Some may be genuine separate sales;
-  see DATA_SOURCES.md.
+- **One replica.** Ask runs are kept in the pod's memory.
+- **No authentication.** Anyone can use the site. The data is public, so this is acceptable here, but it is not a design
+  for private data.
+- **The origin check is off** in production (see DEPLOYMENT.md). The certificate provides the encryption.
+- **Certificate renewal** needs `amazon.com` in the domain's CAA records.
+- **Data quality:** 319 exact duplicate rows are dropped; some may be genuine separate sales (see DATA_SOURCES.md).
 
 ## Credits
 
-The architecture and the verified-numbers approach follow the author's policy-analytics take-home (`policy-analytics-platform`).
+Architecture and the verified-numbers approach follow the author's policy-analytics take-home
+(`policy-analytics-platform`).
