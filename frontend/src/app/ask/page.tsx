@@ -36,7 +36,7 @@ export default function AskPage() {
   return (
     <>
       <Nav current="ask" />
-      <div className="shell">
+      <div className="shell shell-single">
         <main className="content">
           <AskForm samples={samples} busy={busy} onSubmit={submit} />
           {submitError && <ErrorBanner message={submitError} />}

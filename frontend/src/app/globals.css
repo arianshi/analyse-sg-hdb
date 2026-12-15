@@ -930,3 +930,57 @@ table.data th button {
     margin-left: 0;
   }
 }
+
+/* ---- Ask page: one centred column ---------------------------------------------------------------------------- */
+.shell-single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem;
+}
+.ask-form {
+  display: grid;
+  gap: 0.6rem;
+}
+.ask-form .field-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: stretch;
+}
+.ask-form .field-row input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  font-size: 1rem;
+  padding: 0.6rem 0.8rem;
+}
+.ask-form .field-row .btn {
+  flex: 0 0 auto;
+  min-width: 6.5rem;
+  font-size: 1rem;
+  padding: 0.6rem 1.1rem;
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.samples .btn {
+  text-align: left;
+  white-space: normal;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  padding: 0.55rem 0.75rem;
+}
+@media (max-width: 520px) {
+  .ask-form .field-row {
+    flex-direction: column;
+  }
+  .ask-form .field-row .btn {
+    width: 100%;
+  }
+  .samples {
+    grid-template-columns: 1fr;
+  }
+}
