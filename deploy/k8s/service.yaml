@@ -3,11 +3,17 @@ kind: Service
 metadata:
   name: analyse-sg-hdb
   namespace: analyse-sg-hdb
+  annotations:
+    # HTTPS only: the load balancer terminates TLS with the ACM certificate for hdb.sgpolicyanalytics.com and forwards
+    # plain HTTP to the app inside the cluster. There is no port 80 listener, so nothing is served unencrypted.
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: arn:aws:acm:ap-southeast-1:566817817397:certificate/6076a163-5e69-4a64-be09-51b13e459c40
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: http
 spec:
   type: LoadBalancer
   selector:
     app: analyse-sg-hdb
   ports:
-    - name: http
-      port: 80
+    - name: https
+      port: 443
       targetPort: http
