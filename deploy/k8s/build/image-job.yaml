@@ -12,8 +12,8 @@ spec:
       restartPolicy: Never
       initContainers:
         - name: fetch
-          image: amazon/aws-cli:2.22.0
-          command: ["sh", "-c", "aws s3 cp s3://__BUCKET__/source/__TAG__.tar.gz /work/source.tar.gz && tar -xzf /work/source.tar.gz -C /workspace"]
+          image: alpine:3.20
+          command: ["sh", "-c", "apk add --no-cache aws-cli tar >/dev/null && aws s3 cp s3://__BUCKET__/source/__TAG__.tar.gz /tmp/source.tar.gz && tar -xzf /tmp/source.tar.gz -C /workspace"]
           volumeMounts:
             - name: workspace
               mountPath: /workspace
