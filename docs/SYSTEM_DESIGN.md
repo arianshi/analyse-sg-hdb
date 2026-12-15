@@ -21,6 +21,8 @@ transparency rather than access control.
 
 ## Context
 
+See the diagrams at the end of this document for the same picture in Mermaid.
+
 ```
    browser
       |  HTTPS (hdb.sgpolicyanalytics.com, DNS on Vercel)
@@ -105,3 +107,206 @@ The UI is a Next.js app exported to static files at build time and copied into t
 | A model draft fails verification twice | the rule-based draft is published, with a warning |
 | The pod restarts | Ask runs in progress are lost; the data reloads from cache or snapshot |
 | The load balancer's certificate expires | HTTPS fails; renewal needs the CAA record in place |
+
+## Diagrams
+
+### 1. System context
+
+```mermaid
+flowchart LR
+    user([Visitor's browser])
+    dns[Vercel DNS<br/>sgpolicyanalytics.com]
+    lb[AWS load balancer<br/>HTTPS 443 only, ACM certificate]
+    app[analyse-sg-hdb pod<br/>Spring Boot + DuckDB + UI]
+    dgov[(Data.gov.sg<br/>HDB resale dataset)]
+    claude[(Anthropic API<br/>optional)]
+
+    user -- "DNS lookup" --> dns
+    user -- "HTTPS" --> lb
+    lb -- "HTTP inside cluster" --> app
+    app -- "download on startup, cached 24 h" --> dgov
+    app -. "only if API key is set" .-> claude
+```
+
+### 2. Components inside the app
+
+```mermaid
+flowchart TB
+    subgraph web [web: HTTP]
+        ctl[Explorer, Insights, Ask, Admin controllers]
+        filt[Filter argument resolver]
+        err[Error mapping RFC 9457]
+    end
+    subgraph ask [ask: question answering]
+        parser[Intent parser<br/>rules, or model checked against names]
+        planner[Planner]
+        pipe[Pipeline<br/>understand, plan, compute, draft, verify, publish]
+        ver[Verifier]
+        runs[Run store + SSE]
+    end
+    subgraph insights [insights]
+        facts[Fact factory<br/>each fact carries its values]
+    end
+    subgraph analytics [analytics]
+        sum[Summary]
+        trend[Trend]
+        rank[Ranking]
+        dist[Distribution, lease, storey]
+        tx[Transactions and CSV]
+        stats[Statistics helpers]
+    end
+    subgraph data [data]
+        repo[ResaleRepository<br/>all SQL]
+        dsvc[DataService<br/>current dataset state]
+        duck[(DuckDB file)]
+    end
+    subgraph ingest [ingest]
+        client[Data.gov.sg client]
+        cache[Disk cache 24 h]
+        snap[Committed snapshot]
+        clean[Cleaner and validator]
+    end
+
+    ctl --> filt
+    ctl --> sum & trend & rank & dist & tx
+    ctl --> facts
+    ctl --> runs
+    runs --> pipe
+    pipe --> parser & planner & ver
+    pipe --> facts
+    facts --> sum & trend & rank & dist & tx
+    sum & trend & rank & dist & tx --> repo
+    facts --> repo
+    repo --> duck
+    dsvc --> repo
+    dsvc --> client & cache & snap
+    client --> clean
+    cache --> clean
+    snap --> clean
+    clean --> dsvc
+```
+
+### 3. Startup: getting the data into the database
+
+```mermaid
+flowchart TD
+    start([App starts]) --> live{app.live-data?}
+    live -- false --> snapshot
+    live -- true --> fresh{Cache entry<br/>under 24 h?}
+    fresh -- yes --> cached[Read cache<br/>provenance: CACHE]
+    fresh -- no --> download[Download from Data.gov.sg]
+    download -- ok --> store[Write cache<br/>provenance: LIVE]
+    download -- fails --> snapshot[Committed snapshot<br/>degraded = true, reason noted]
+    store --> clean
+    cached --> clean
+    snapshot --> clean[Clean and validate<br/>drop duplicates, record every drop]
+    clean --> check{Any valid sales?}
+    check -- no --> fallback[Use snapshot instead]
+    check -- yes --> load[Rebuild the resale table<br/>and swap it in one transaction]
+    fallback --> load
+    load --> state[Dataset state:<br/>provenance, data-quality report,<br/>latest complete month]
+    state --> ready([Ready])
+```
+
+### 4. An Ask run, end to end
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant API as Ask API
+    participant R as Run (background thread)
+    participant P as Pipeline
+    participant F as Fact factory
+    participant V as Verifier
+    participant M as Claude (optional)
+
+    B->>API: POST /api/ask {question}
+    API->>R: start run on a virtual thread
+    API-->>B: 202 {id}
+    B->>API: GET /api/ask/{id}/events (SSE)
+    API-->>B: replays events so far
+    R->>P: run question
+    P-->>R: stage understand
+    alt model configured
+        P->>M: read the question (JSON intent)
+        M-->>P: intent
+        Note over P: checked against the data's towns and flat types;<br/>unknown names fall back to the rule-based reading
+    end
+    P-->>R: stage plan
+    P->>F: compute facts for the plan
+    F-->>P: facts F1..Fn
+    P-->>R: stage compute
+    alt model configured
+        P->>M: draft sentences that cite facts
+        M-->>P: draft
+        P->>V: verify draft
+        alt fails
+            P->>M: revise, with the problems listed
+            M-->>P: revised draft
+            P->>V: verify again
+        end
+    else offline
+        P->>P: one sentence per fact
+    end
+    alt still failing
+        P->>P: use the offline draft, add a warning
+    end
+    P->>V: verify final draft
+    alt passes
+        P-->>R: stage publish, status COMPLETED
+    else fails
+        P-->>R: status FAILED, nothing published
+    end
+    R-->>B: SSE stage events, then result
+```
+
+### 5. Deployment
+
+```mermaid
+flowchart LR
+    dev[Developer's Mac<br/>git, Terraform, kubectl]
+    gh[(GitHub<br/>arianshi/analyse-sg-hdb)]
+    subgraph aws [AWS ap-southeast-1, account 566817817397]
+        s3[(S3 source bucket)]
+        ecr[(ECR repository)]
+        subgraph eks [EKS cluster analyse-sg-hdb]
+            subgraph build [namespace analyse-sg-hdb-build]
+                tjob[Test Job<br/>all backend and frontend tests]
+                kjob[Kaniko Job<br/>builds the image]
+            end
+            subgraph app [namespace analyse-sg-hdb]
+                pod[App pod, 1 replica<br/>non-root, read-only filesystem]
+                svc[Service: LoadBalancer<br/>443 to 8080]
+            end
+        end
+        elb[Load balancer<br/>ACM certificate]
+    end
+
+    dev -- "git archive HEAD" --> s3
+    dev -- "kubectl apply Jobs" --> tjob
+    s3 --> tjob
+    tjob -- "pass" --> kjob
+    s3 --> kjob
+    kjob -- "push digest" --> ecr
+    dev -- "kubectl set image" --> pod
+    ecr -- "pull digest" --> pod
+    svc --> pod
+    elb --> svc
+    gh -. "source is pushed here" .- dev
+```
+
+### 6. A request, from the browser to the data
+
+```mermaid
+flowchart LR
+    b([Browser]) -- "/api/summary?town=BISHAN" --> lb[Load balancer<br/>TLS ends here]
+    lb --> ctl[ExplorerController]
+    ctl --> res[FiltersArgumentResolver<br/>builds Filters, rejects bad input 400]
+    res --> svc[SummaryService]
+    svc --> repo[ResaleRepository<br/>SQL with named parameters]
+    repo --> duck[(DuckDB)]
+    duck --> repo --> svc
+    svc -- "numbers, year-on-year only from complete months" --> ctl
+    ctl -- "JSON" --> b
+```
